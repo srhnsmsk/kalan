@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kalan</title>
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon-192.png" />
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f5f6f7;
+      color: #111;
+    }
+    .wrap {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 18px 14px 40px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e7e7e7;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    h1 {
+      margin: 6px 0 12px;
+      font-size: 22px;
+      letter-spacing: 0.2px;
+    }
+    .q {
+      font-size: 16px;
+      margin: 0 0 10px;
+      color: #222;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 12px;
+      font-size: 16px;
+      line-height: 1.35;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: #bbb; }
+    .row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .primary { background: #111; color: #fff; flex: 1; }
+    .ghost { background: #eee; color: #111; }
+    .section-title {
+      margin: 18px 0 10px;
+      font-size: 14px;
+      color: #555;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .item {
+      margin-bottom: 10px;
+      padding: 12px;
+      border: 1px solid #e9e9e9;
+      border-radius: 14px;
+      background: #fff;
+    }
+    .item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .date {
+      font-size: 13px;
+      color: #666;
+    }
+    .text {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 15px;
+      line-height: 1.35;
+      color: #111;
+    }
+    .tiny {
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #f0f0f0;
+      color: #111;
+    }
+    .empty {
+      font-size: 14px;
+      color: #666;
+      padding: 10px 0;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>KAFANIN İÇİ</h1>
+      <p class="q">Şu an aklında ne var?</p>
+
+      <textarea id="note" placeholder="Yaz ve bırak..."></textarea>
+
+      <div class="row">
+        <button class="primary" id="saveBtn">Kaydet</button>
+        <button class="ghost" id="clearBtn" type="button">Temizle</button>
+      </div>
+    </div>
+
+    <div class="section-title">Kayıtlar</div>
+    <div id="list"></div>
+  </div>
+
+  <script>
+    // ---- Storage ----
+    const STORAGE_KEY = "kalan_entries_v1";
+
+    function loadEntries() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveEntries(entries) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    // ---- Date helpers ----
+    function pad2(n) { return String(n).padStart(2, "0"); }
+
+    function formatDateTR(iso) {
+      // iso: YYYY-MM-DDTHH:mm:ss.sssZ (or local)
+      const d = new Date(iso);
+      // Saati da gösterelim ama minimal:
+      const dd = pad2(d.getDate());
+      const mm = pad2(d.getMonth() + 1);
+      const yyyy = d.getFullYear();
+      const hh = pad2(d.getHours());
+      const min = pad2(d.getMinutes());
+      return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+    }
+
+    // ---- Render ----
+    function render() {
+      const listEl = document.getElementById("list");
+      const entries = loadEntries();
+
+      if (!entries.length) {
+        listEl.innerHTML = `<div class="empty">Henüz kayıt yok.</div>`;
+        return;
+      }
+
+      // newest first
+      const sorted = [...entries].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+      listEl.innerHTML = sorted.map(e => `
+        <div class="item">
+          <div class="item-top">
+            <div class="date">${formatDateTR(e.createdAt)}</div>
+            <button class="tiny" data-del="${e.id}" type="button">Sil</button>
+          </div>
+          <div class="text">${escapeHtml(e.text)}</div>
+        </div>
+      `).join("");
+
+      // bind delete
+      listEl.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-del");
+          const next = loadEntries().filter(x => x.id !== id);
+          saveEntries(next);
+          render();
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return (str || "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    // ---- Actions ----
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const ta = document.getElementById("note");
+      const text = (ta.value || "").trim();
+      if (!text) return;
+
+      const entry = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2),
+        text,
+        createdAt: new Date().toISOString()
+      };
+
+      const entries = loadEntries();
+      entries.push(entry);
+      saveEntries(entries);
+
+      ta.value = "";     // ekrandan kaybolsun
+      ta.focus();
+
+      render();
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      document.getElementById("note").value = "";
+      document.getElementById("note").focus();
+    });
+
+    // Enter ile kaydet (mobilde pratik)
+    document.getElementById("note").addEventListener("keydown", (e) => {
+      // Ctrl/Cmd + Enter kaydetsin
+      const isMac = navigator.platform.toUpperCase().includes("MAC");
+      if ((isMac ? e.metaKey : e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("saveBtn").click();
+      }
+    });
+
+    // ---- Service worker (offline) ----
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
